@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Issuer Authorization Optimization Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--text:#16202e;--muted:#5d6b7e;--line:#e1e5ec;--accent:#0b5fff;--good:#168a4a;--bad:#c93a2b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1520;--card:#18202e;--text:#e8edf5;--muted:#93a1b7;--line:#2a3547;--accent:#5b92ff;--good:#43c47a;--bad:#ff7466;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1520;--card:#18202e;--text:#e8edf5;--muted:#93a1b7;--line:#2a3547;--accent:#5b92ff;--good:#43c47a;--bad:#ff7466;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--text);font:400 14px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+.wrap{max-width:1200px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-end;margin-bottom:12px}
+h1{font-size:22px;font-weight:600;margin:0}header p{margin:2px 0 0;color:var(--muted)}
+.filters{display:flex;gap:10px}label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:3px}
+select,.seg button,.nav button{font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}select{padding:6px 10px}
+.nav{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px;padding-bottom:4px}.nav button{padding:7px 12px;white-space:nowrap;cursor:pointer}
+.nav .on,.seg .on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.seg{display:flex}.seg button{padding:4px 10px;border-radius:0;cursor:pointer}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:12px}
+.kpi{margin:0}.kpi .l{color:var(--muted);font-size:12px}.kpi .v{font-size:24px;font-weight:600}.kpi .d{font-size:12px;color:var(--muted)}
+.up{color:var(--good)}.dn{color:var(--bad)}h2{font-size:14px;font-weight:600;margin:0 0 2px}.sub{color:var(--muted);font-size:12px;margin:0 0 8px}
+.hd{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.ch{position:relative;height:280px}
+.scroll{overflow-x:auto;margin-top:8px}.t{border-collapse:collapse;width:100%;font-size:13px;min-width:760px}
+.t th,.t td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}.t th{color:var(--muted);font-weight:500;font-size:12px}.t .r{text-align:right}
+.b{height:4px;background:var(--line);border-radius:2px;margin-top:3px}.b i{display:block;height:100%;border-radius:2px}
+.hl{border-left:3px solid var(--accent);font-size:15px}footer{color:var(--muted);font-size:12px}
+</style></head><body><div class="wrap">
+<header><div><h1>Issuer authorization optimization</h1><p>Synthetic portfolio: 60,000 authorizations, Dec 2025 to Nov 2026. Benchmark is a simulated peer-issuer approval rate.</p></div>
+<div class="filters"><label>Channel<select id="fg"><option value="-1">All</option><option value="0">Card present</option><option value="1">Card not present</option></select></label>
+<label>Region<select id="fx"><option value="-1">All</option><option value="0">Domestic</option><option value="1">Cross-border</option></select></label></div></header>
+<div class="nav" id="nav"></div><div id="pg"></div>
+<footer>All data is synthetic. Opportunity = value of declines that a benchmark-performing issuer would have approved. Fraud rate = fraud value as bps of approved value.</footer></div>
+<script>
+const D=__DATA__,R=D.rows,$=id=>document.getElementById(id),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const GRP=[0,1,1,0,1,0],BANDS=['0–25','25–50','50–100','100–250','250–500','500+'],TIER=['Standard','Gold','Platinum','World Elite'];
+const band=a=>a<25?0:a<50?1:a<100?2:a<250?3:a<500?4:5;
+const SEG=[['Channel',r=>r[1],k=>D.ch[k]],['Domestic vs cross-border',r=>r[2],k=>k?'Cross-border':'Domestic'],['MCC',r=>r[3],k=>D.mcc[k]],['Acquirer',r=>r[5],k=>D.acq[k]],
+['Merchant country',r=>r[6],k=>D.ctry[k]],['Credit vs debit',r=>r[7],k=>k?'Debit':'Credit'],['Consumer vs commercial',r=>r[8],k=>k?'Commercial':'Consumer'],['Card tier',r=>r[9],k=>TIER[k]],
+['Physical vs tokenized',r=>r[10],k=>k?'Tokenized':'Physical'],['Ticket size ($)',r=>band(r[11]),k=>BANDS[k]],['Card present vs not present',r=>GRP[r[1]],k=>k?'Card not present (CNP)':'Card present (CP)'],['Merchant',r=>r[4],k=>D.merch[k]]];
+const PGN=['Executive overview','Decline deep dive','Channel & transaction','Merchant & geography','Product & portfolio','Opportunity prioritization'],PS=[[],[],[10,0,9],[1,4,3,2],[5,6,7,8],[]];
+let F={g:-1,x:-1},P=0,G='M',CH={},pal=[],TA=1,TD=1;
+const fm=n=>n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(1)+'K':Math.round(n);
+const sc=(x={})=>({grid:{color:css('--line')},...x}),mk=(id,c)=>{if(CH[id])CH[id].destroy();CH[id]=new Chart($(id),c)};
+function agg(rows,key){const m={};for(const r of rows){const k=key(r),o=m[k]||(m[k]={k,n:0,ap:0,dv:0,av:0,pb:0,fr:0,rc:0,ov:0}),a=r[11];o.n++;o.pb+=r[13];if(r[12]<0){o.ap++;o.av+=a;if(r[14])o.fr+=a}else{o.dv+=a;if(r[15]){o.rc++;o.ov+=a}}}
+return Object.values(m).map(o=>({...o,dn:o.n-o.ap,ar:o.ap/o.n*100,bm:o.pb/o.n/10,bps:o.av?o.fr/o.av*1e4:0}))}
+const bar=(v,mx)=>`<div class="b"><i style="width:${mx?v/mx*100:0}%;background:${css('--accent')}"></i></div>`;
+function tbl(t,a,o={}){if(o.reason)a=a.filter(x=>x.k!=-1);if(o.sort)a.sort((x,y)=>y[o.sort]-x[o.sort]);if(o.top)a=a.slice(0,o.top);
+const mx=Math.max(...a.map(x=>x.ov),1),L=x=>x.toLocaleString();
+const h=o.reason?['Decline reason','Declined txns','% of declines','Decline rate','Declined $','Excess txns vs benchmark','Opportunity $']:['Segment','Attempts','Approval rate','Decline rate','Declined txns','Declined $','Benchmark AR','Gap (pp)','Opportunity $'];
+const f=x=>{const g=x.bm-x.ar,O='$'+fm(x.ov)+bar(x.ov,mx);return o.reason?[L(x.n),(x.n/TD*100).toFixed(1)+'%',(x.n/TA*100).toFixed(2)+'%','$'+fm(x.dv),L(x.rc),O]:[L(x.n),x.ar.toFixed(1)+'%',(100-x.ar).toFixed(1)+'%',L(x.dn),'$'+fm(x.dv),x.bm.toFixed(1)+'%',`<span class="${g>.5?'dn':'up'}">${g.toFixed(1)}</span>`,O]};
+return`<div class="card"><h2>${t}</h2><div class="scroll"><table class="t"><tr>${h.map((c,i)=>`<th${i?' class="r"':''}>${c}</th>`).join('')}</tr>${a.map(x=>`<tr><td>${x.name}</td>${f(x).map(c=>`<td class="r">${c}</td>`).join('')}</tr>`).join('')}</table></div></div>`}
+const T=(t,rows,i,o)=>tbl(t,agg(rows,SEG[i][1]).map(x=>({...x,name:SEG[i][2](x.k)})),o);
+const gt=()=>`<div class="seg">${[['D','Daily'],['W','Weekly'],['M','Monthly']].map(([k,n])=>`<button class="${G==k?'on':''}" onclick="G='${k}';render()">${n}</button>`).join('')}</div>`;
+const pk=r=>G=='M'?D.mo[r[0]]:G=='W'?Math.floor(r[0]/7):r[0];
+function lab(k){if(G=='M')return D.lab[k];const d=new Date(D.start+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+(G=='W'?k*7:k));return d.toUTCString().slice(5,11)}
+const line=(id,l,s)=>mk(id,{type:'line',data:{labels:l,datasets:s},options:{maintainAspectRatio:false,scales:{x:sc({ticks:{maxTicksLimit:12}}),y:sc({ticks:{callback:v=>v+'%'}})},plugins:{legend:{position:'bottom'}},elements:{point:{radius:0}}}});
+const cardc=(t,s,id,x='')=>`<div class="card"><div class="hd"><div><h2>${t}</h2><p class="sub">${s}</p></div>${x}</div><div class="ch"><canvas id="${id}"></canvas></div></div>`;
+function render(){Chart.defaults.color=css('--muted');Chart.defaults.font.family='"IBM Plex Sans",system-ui,sans-serif';pal=[css('--accent'),'#e0a030',css('--bad'),css('--good'),'#8a5fd0'];
+const rows=R.filter(r=>(F.g<0||GRP[r[1]]==F.g)&&(F.x<0||r[2]==F.x)),a=agg(rows,()=>0)[0];TA=rows.length;TD=TA-a.ap||1;
+$('nav').innerHTML=PGN.map((n,i)=>`<button class="${i==P?'on':''}" onclick="P=${i};render()">${i+1}. ${n}</button>`).join('');
+let h='',post=()=>{};
+if(P==0){const mm=m=>agg(rows.filter(r=>D.mo[r[0]]==m),()=>0)[0]||a,c=mm(11),p=mm(10);
+const k=(l,v,s)=>`<div class="card kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${s||'&nbsp;'}</div></div>`;
+const dl=(x,y,g)=>{const d=x-y;return`<span class="${(d>=0)==g?'up':'dn'}">${d>=0?'▲':'▼'} ${Math.abs(d).toFixed(1)} pts MoM</span>`};
+h=`<div class="kpis">`+k('Approval rate',a.ar.toFixed(1)+'%',dl(c.ar,p.ar,true))+k('Δ vs benchmark',(a.ar>=a.bm?'+':'')+(a.ar-a.bm).toFixed(1)+' pts','Benchmark '+a.bm.toFixed(1)+'%')+k('Decline rate',(100-a.ar).toFixed(1)+'%',dl(100-c.ar,100-p.ar,false))+k('Declined txns',fm(a.dn))+k('Declined $','$'+fm(a.dv))+k('Fraud rate',a.bps.toFixed(1)+' bps','of approved value')+k('Opportunity','$'+fm(a.ov),'vs benchmark')+`</div>`+cardc('Approval rate vs benchmark','Switch the grain to separate structural gaps from one-off incidents (note the August technical incident).','c1',gt());
+post=()=>{const b=agg(rows,pk).sort((x,y)=>x.k-y.k);line('c1',b.map(x=>lab(x.k)),[{label:'Approval rate',data:b.map(x=>+x.ar.toFixed(2)),borderColor:pal[0],borderWidth:2.5},{label:'Benchmark',data:b.map(x=>+x.bm.toFixed(2)),borderColor:pal[1],borderWidth:2,borderDash:[5,4]}])}}
+if(P==1){h=tbl('Declines by reason',agg(rows,r=>r[12]).map(x=>({...x,name:D.rs[x.k]})),{reason:1,sort:'n'})+cardc('Pareto of declines','Which 3–5 reasons explain most declines?','c2')+cardc('Decline reason trends','Share of attempts declined, by reason','c3',gt());
+post=()=>{const p=agg(rows,r=>r[12]).filter(x=>x.k!=-1).sort((x,y)=>y.n-x.n);let cu=0;const cum=p.map(x=>+((cu+=x.n)/TD*100).toFixed(1));
+mk('c2',{type:'bar',data:{labels:p.map(x=>D.rs[x.k]),datasets:[{type:'bar',label:'Declined txns',data:p.map(x=>x.n),backgroundColor:pal[0],yAxisID:'y'},{type:'line',label:'Cumulative %',data:cum,borderColor:pal[2],yAxisID:'y1'}]},options:{maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},scales:{x:sc({ticks:{autoSkip:false,maxRotation:55}}),y:sc(),y1:{position:'right',max:100,grid:{drawOnChartArea:false},ticks:{callback:v=>v+'%'}}}}});
+const base=agg(rows,pk).sort((x,y)=>x.k-y.k),ks=base.map(x=>x.k);
+const ser=(f,l,c)=>{const m={};agg(rows.filter(f),pk).forEach(x=>m[x.k]=x.n);return{label:l,data:ks.map((k,i)=>+((m[k]||0)/base[i].n*100).toFixed(2)),borderColor:c,borderWidth:2}};
+line('c3',ks.map(lab),[ser(r=>r[12]>=0,'Overall decline',pal[0]),ser(r=>r[12]==0,'Insufficient funds',pal[1]),ser(r=>r[12]==3,'Suspected fraud',pal[2]),ser(r=>r[12]==2,'Do not honor',pal[3]),ser(r=>r[12]==9,'Technical',pal[4])])}}
+if(P>=2&&P<=4)h=PS[P].map(i=>T(SEG[i][0]+' drill-down',rows,i)).join('');
+if(P==5){const all=[];SEG.slice(0,10).forEach((s,i)=>agg(rows,s[1]).forEach(x=>x.n>=400&&all.push({...x,name:s[0]+': '+s[2](x.k)})));
+const sg=agg(rows,r=>GRP[r[1]]*2+r[2]).sort((x,y)=>y.ov-x.ov)[0],sr=rows.filter(r=>GRP[r[1]]*2+r[2]==sg.k);
+const top=(f,key)=>agg(sr.filter(f),key).sort((x,y)=>y.ov-x.ov).slice(0,2).map(x=>x.k),rt=top(r=>r[12]>=0,r=>r[12]),mt=top(()=>1,r=>r[3]);
+h=`<div class="card hl">${(sg.k>>1?'CNP':'CP')} ${sg.k&1?'cross-border':'domestic'} transactions hold <b>${(sg.ov/a.ov*100).toFixed(0)}%</b> of the estimated <b>$${fm(a.ov)}</b> authorization opportunity, driven mainly by <b>${D.rs[rt[0]]}</b> and <b>${D.rs[rt[1]]}</b> declines within <b>${D.mcc[mt[0]]}</b> and <b>${D.mcc[mt[1]]}</b>.</div>`
++tbl('Top 12 opportunities across all cuts',all,{sort:'ov',top:12})
++tbl('Benchmark gap by key segment',[...agg(rows,r=>GRP[r[1]]).map(x=>({...x,name:x.k?'CNP':'CP'})),...agg(rows,r=>r[2]).map(x=>({...x,name:x.k?'Cross-border':'Domestic'}))])
++cardc('Fraud vs authorization trade-off','Each dot is a channel and region segment. Hover for the name.','c4');
+const ss=agg(rows,r=>r[1]*2+r[2]).filter(x=>x.n>=300).map(x=>({...x,name:D.ch[x.k>>1]+' · '+(x.k&1?'Cross-border':'Domestic')})),act=['Loosen rules: growth opportunity','Review carefully','Protect','Tighten fraud controls'];
+h+=`<div class="card"><div class="scroll"><table class="t"><tr><th>Segment</th><th class="r">Approval rate</th><th class="r">Fraud bps</th><th>Quadrant</th><th>Suggested stance</th></tr>${ss.map(x=>{const hi=x.ar>=a.ar,hf=x.bps>=a.bps;return`<tr><td>${x.name}</td><td class="r">${x.ar.toFixed(1)}%</td><td class="r">${x.bps.toFixed(1)}</td><td>Approval ${hi?'high':'low'}, fraud ${hf?'high':'low'}</td><td>${act[hi*2+hf]}</td></tr>`}).join('')}</table></div></div>`
++`<h2 style="margin:16px 0 8px">Where are declines coming from?</h2>`+[[2,10],[11,10],[3,5],[4,5],[7,4]].map(([i,n])=>T('Top '+SEG[i][0]+' by declined $',rows,i,{sort:'dv',top:n})).join('');
+post=()=>mk('c4',{type:'scatter',data:{datasets:[{data:ss.map(x=>({x:x.bps,y:x.ar})),backgroundColor:pal[0],pointRadius:7}]},options:{maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>ss[c.dataIndex].name+': '+c.parsed.y.toFixed(1)+'% AR, '+c.parsed.x.toFixed(1)+' bps'}}},scales:{x:sc({title:{display:true,text:'Fraud rate (bps)'}}),y:sc({title:{display:true,text:'Approval rate (%)'}})}}})}
+$('pg').innerHTML=h;post()}
+$('fg').onchange=e=>{F.g=+e.target.value;render()};$('fx').onchange=e=>{F.x=+e.target.value;render()};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',render);render();
+</script></body></html>
